@@ -79,6 +79,18 @@
         <div id="points-bar" class="gold-grad h-full transition-all duration-500" style="width: 0%"></div>
       </div>
 
+      <!-- RYCHLÉ SPUŠTĚNÍ ZÁMKU -->
+      <div id="quick-start-lock-box" class="bg-zinc-900/90 border border-amber-500/40 rounded-xl p-3 flex flex-col sm:flex-row items-center justify-between gap-3">
+        <div class="text-xs text-zinc-300 text-center sm:text-left">
+          <span id="lock-status-label" class="font-bold text-amber-400">🔒 Fotka kódu není nahraná</span><br>
+          <span class="text-zinc-400">Nahraj fotku kódu, který zamkne zámek (spustí odpočet na 7 dní).</span>
+        </div>
+        <label class="w-full sm:w-auto text-center gold-grad text-zinc-950 font-bold text-xs px-4 py-2.5 rounded-xl cursor-pointer hover:opacity-90 whitespace-nowrap">
+          📷 Nahrát kód & spustit zámek
+          <input type="file" accept="image/*" class="hidden" onchange="startNewLockWithPhoto(event)" />
+        </label>
+      </div>
+
       <!-- Tlačítka pro úpravu času -->
       <div class="flex flex-wrap gap-2 pt-1">
         <button onclick="adjustTime(60)" class="text-xs bg-zinc-800 hover:bg-zinc-700 px-3 py-1.5 rounded-lg">+1 hod</button>
@@ -186,9 +198,9 @@
         <div id="lock-code-container" class="text-center">
           <p class="text-xs text-zinc-500">Fotka kódu zatím není nahraná (nebo je skrytá mimo hygienu).</p>
         </div>
-        <label class="block w-full bg-zinc-800 hover:bg-zinc-700 text-center py-2 rounded-xl text-xs cursor-pointer">
-          Nahrát / změnit fotku kódu
-          <input type="file" accept="image/*" class="hidden" onchange="uploadLockCode(event)" />
+        <label class="block w-full bg-zinc-800 hover:bg-zinc-700 text-center py-2.5 rounded-xl text-xs font-semibold cursor-pointer">
+          📷 Nahrát novou fotku kódu & spustit zámek (7 dní)
+          <input type="file" accept="image/*" class="hidden" onchange="startNewLockWithPhoto(event)" />
         </label>
       </div>
     </section>
@@ -226,7 +238,6 @@
     let wheelAngle = 0;
     let isSpinning = false;
 
-    // Přihlášení / Odhlášení
     function login() {
       const role = document.getElementById('role-select').value;
       const pin = document.getElementById('pin-input').value;
@@ -254,7 +265,6 @@
       document.getElementById('current-role-badge').textContent =
         currentRole === 'dom' ? 'Přihlášeno jako: PANÍ (Správce)' : 'Přihlášeno jako: PODŘÍZENÝ';
 
-      // Prvky pouze pro Paní
       const isDom = currentRole === 'dom';
       document.getElementById('dom-sub-hour').classList.toggle('hidden', !isDom);
       document.getElementById('dom-sub-day').classList.toggle('hidden', !isDom);
@@ -263,7 +273,7 @@
 
       loadAllData();
       setInterval(updateTimers, 1000);
-      setInterval(loadAllData, 8000); // Automatická synchronizace každých 8s
+      setInterval(loadAllData, 8000);
     }
 
     async function loadAllData() {
@@ -290,7 +300,7 @@
     }
 
     // =========================================================
-    // 3. ČASOVAČ & BODY
+    // 3. ČASOVAČ, BODY & SPUŠTĚNÍ ZÁMKU
     // =========================================================
     function renderHeader() {
       if (!state.lock) return;
@@ -298,6 +308,50 @@
         `${state.lock.points.toLocaleString('cs-CZ')} / ${state.lock.target_points.toLocaleString('cs-CZ')}`;
       const pct = Math.min(100, (state.lock.points / state.lock.target_points) * 100);
       document.getElementById('points-bar').style.width = `${pct}%`;
+
+      const statusLabel = document.getElementById('lock-status-label');
+      const quickBox = document.getElementById('quick-start-lock-box');
+      if (state.lock.lock_code_url) {
+        statusLabel.textContent = '🔒 Zámek je aktivní (fotka kódu uložena)';
+        quickBox.classList.remove('border-amber-500/40');
+        quickBox.classList.add('border-emerald-500/30');
+      } else {
+        statusLabel.textContent = '⚠️ Fotka kódu ještě není nahraná';
+        quickBox.classList.add('border-amber-500/40');
+      }
+    }
+
+    async function startNewLockWithPhoto(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+      const url = await uploadFile(file);
+      if (!url) return;
+
+      const newEnd = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString();
+      const { error } = await sb.from('lock_state').upsert({
+        id: 'main',
+        lock_code_url: url,
+        end_time: newEnd,
+        hygiene_active: false,
+        hygiene_end_time: null
+      });
+
+      if (error) {
+        alert('Chyba při ukládání do databáze: ' + error.message);
+        return;
+      }
+
+      await sb.from('logs').insert({
+        type: 'system',
+        title: `Nový zámek spuštěn na 7 dní (${currentRole === 'dom' ? 'Paní' : 'Já'})`,
+        photo_url: url,
+        points: 0,
+        status: 'approved'
+      });
+
+      alert('Hotovo! Fotka kódu je uložena a zámek běží na 7 dní.');
+      event.target.value = '';
+      loadAllData();
     }
 
     function updateTimers() {
@@ -605,16 +659,6 @@
       loadAllData();
     }
 
-    async function uploadLockCode(event) {
-      const file = event.target.files[0];
-      if (!file) return;
-      const url = await uploadFile(file);
-      if (!url) return;
-      await sb.from('lock_state').update({ lock_code_url: url }).eq('id', 'main');
-      alert('Fotka kódu uložena.');
-      loadAllData();
-    }
-
     // =========================================================
     // 8. HISTORIE & SCHVALOVÁNÍ
     // =========================================================
@@ -680,7 +724,6 @@
       if (name === 'wheel') drawWheel();
     }
 
-    // Auto-start při obnovení stránky
     if (currentRole) initApp();
   </script>
 </body>
