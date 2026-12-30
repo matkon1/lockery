@@ -36,13 +36,13 @@
           <label class="text-xs text-zinc-400 block mb-1">Heslo</label>
           <input id="pin-input" type="password" placeholder="Zadej heslo" class="w-full bg-zinc-900 border border-zinc-700 rounded-xl px-3 py-2.5 text-sm outline-none focus:border-amber-500" />
         </div>
-        <button onclick="login()" class="w-full gold-grad text-zinc-950 font-bold py-2.5 rounded-xl text-sm hover:opacity-90 transition">
+        <button onclick="login()" id="login-btn" class="w-full gold-grad text-zinc-950 font-bold py-2.5 rounded-xl text-sm hover:opacity-90 transition">
           Vstoupit
         </button>
         <p id="login-error" class="text-xs text-rose-500 text-center hidden">Špatné heslo!</p>
       </div>
       <p class="text-[10px] text-zinc-500 text-center">
-        Výchozí heslo pro tebe: <b>sub123</b> | pro paní: <b>dom123</b><br>(změníš dole v kódu v sekci PASSWORDS)
+        Výchozí hesla: <b>sub123</b> (sub) | <b>dom123</b> (paní)<br>Po přihlášení je změníte tlačítkem 🔑 Heslo v horní liště.
       </p>
     </div>
   </div>
@@ -51,14 +51,19 @@
   <div id="app-screen" class="hidden max-w-2xl mx-auto p-4 space-y-5">
 
     <!-- Horní lišta -->
-    <header class="flex items-center justify-between glass rounded-2xl px-4 py-3">
+    <header class="flex items-center justify-between glass rounded-2xl px-4 py-3 gap-2">
       <div>
         <div class="text-lg font-extrabold text-amber-500 leading-none">IRONWILL</div>
         <div id="current-role-badge" class="text-[11px] text-zinc-400 mt-1"></div>
       </div>
-      <button onclick="logout()" class="text-xs bg-zinc-800 hover:bg-zinc-700 px-3 py-1.5 rounded-lg text-zinc-300">
-        Odhlásit
-      </button>
+      <div class="flex items-center gap-2">
+        <button onclick="changePassword()" class="text-xs bg-zinc-800 hover:bg-zinc-700 px-3 py-1.5 rounded-lg text-zinc-200">
+          🔑 Heslo
+        </button>
+        <button onclick="logout()" class="text-xs bg-zinc-800 hover:bg-zinc-700 px-3 py-1.5 rounded-lg text-zinc-300">
+          Odhlásit
+        </button>
+      </div>
     </header>
 
     <!-- Časovač & Body -->
@@ -79,25 +84,26 @@
         <div id="points-bar" class="gold-grad h-full transition-all duration-500" style="width: 0%"></div>
       </div>
 
-      <!-- RYCHLÉ SPUŠTĚNÍ ZÁMKU -->
+      <!-- RYCHLÉ SPUŠTĚNÍ ZÁMKU (skryje se pro suba, jakmile zámek běží) -->
       <div id="quick-start-lock-box" class="bg-zinc-900/90 border border-amber-500/40 rounded-xl p-3 flex flex-col sm:flex-row items-center justify-between gap-3">
         <div class="text-xs text-zinc-300 text-center sm:text-left">
           <span id="lock-status-label" class="font-bold text-amber-400">🔒 Fotka kódu není nahraná</span><br>
-          <span class="text-zinc-400">Nahraj fotku kódu, který zamkne zámek (spustí odpočet na 7 dní).</span>
+          <span id="lock-status-sub" class="text-zinc-400">Nahraj fotku kódu, který zamkne zámek (spustí odpočet na 7 dní).</span>
         </div>
-        <label class="w-full sm:w-auto text-center gold-grad text-zinc-950 font-bold text-xs px-4 py-2.5 rounded-xl cursor-pointer hover:opacity-90 whitespace-nowrap">
+        <label id="quick-upload-label" class="w-full sm:w-auto text-center gold-grad text-zinc-950 font-bold text-xs px-4 py-2.5 rounded-xl cursor-pointer hover:opacity-90 whitespace-nowrap">
           📷 Nahrát kód & spustit zámek
           <input type="file" accept="image/*" class="hidden" onchange="startNewLockWithPhoto(event)" />
         </label>
       </div>
 
-      <!-- Tlačítka pro úpravu času -->
+      <!-- Tlačítka pro úpravu času & odemknutí -->
       <div class="flex flex-wrap gap-2 pt-1">
         <button onclick="adjustTime(60)" class="text-xs bg-zinc-800 hover:bg-zinc-700 px-3 py-1.5 rounded-lg">+1 hod</button>
         <button onclick="adjustTime(1440)" class="text-xs bg-zinc-800 hover:bg-zinc-700 px-3 py-1.5 rounded-lg">+1 den</button>
         <button onclick="adjustTime(7200)" class="text-xs bg-zinc-800 hover:bg-zinc-700 px-3 py-1.5 rounded-lg">+5 dní</button>
         <button id="dom-sub-hour" onclick="adjustTime(-60)" class="hidden text-xs bg-emerald-900/60 hover:bg-emerald-800 text-emerald-200 px-3 py-1.5 rounded-lg">-1 hod (Paní)</button>
         <button id="dom-sub-day" onclick="adjustTime(-1440)" class="hidden text-xs bg-emerald-900/60 hover:bg-emerald-800 text-emerald-200 px-3 py-1.5 rounded-lg">-1 den (Paní)</button>
+        <button id="dom-unlock-btn" onclick="unlockLockByDom()" class="hidden text-xs bg-emerald-600 hover:bg-emerald-500 text-white font-bold px-3.5 py-1.5 rounded-lg">🔓 Odemknout zámek (Paní)</button>
       </div>
     </section>
 
@@ -198,10 +204,13 @@
         <div id="lock-code-container" class="text-center">
           <p class="text-xs text-zinc-500">Fotka kódu zatím není nahraná (nebo je skrytá mimo hygienu).</p>
         </div>
-        <label class="block w-full bg-zinc-800 hover:bg-zinc-700 text-center py-2.5 rounded-xl text-xs font-semibold cursor-pointer">
+        <label id="hygiene-tab-new-lock-label" class="block w-full bg-zinc-800 hover:bg-zinc-700 text-center py-2.5 rounded-xl text-xs font-semibold cursor-pointer">
           📷 Nahrát novou fotku kódu & spustit zámek (7 dní)
           <input type="file" accept="image/*" class="hidden" onchange="startNewLockWithPhoto(event)" />
         </label>
+        <button id="dom-unlock-btn-2" onclick="unlockLockByDom()" class="hidden w-full bg-emerald-600 hover:bg-emerald-500 text-white font-bold py-2.5 rounded-xl text-sm">
+          🔓 Odemknout zámek (Ukončit kolo)
+        </button>
       </div>
     </section>
 
@@ -216,21 +225,15 @@
 
   <script>
     // =========================================================
-    // 1. NASTAVENÍ — KLÍČE JSOU UŽ DOPLNĚNÉ
+    // 1. NASTAVENÍ — SUPABASE
     // =========================================================
     const SUPABASE_URL = 'https://flkxppyakzgbklermlzt.supabase.co';
     const SUPABASE_ANON_KEY = 'sb_publishable_Mv37PP1pbnAmExx5_GmjGA_m0mCRvIo';
 
-    // Hesla pro přihlášení (můžeš si je kdykoli změnit na vlastní)
-    const PASSWORDS = {
-      sub: 'sub123',
-      dom: 'dom123'
-    };
-
     const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
     // =========================================================
-    // 2. STAV APLIKACE
+    // 2. STAV APLIKACE & PŘIHLÁŠENÍ
     // =========================================================
     let currentRole = localStorage.getItem('iw_role') || null;
     let state = { lock: null, tasks: [], punishments: [], logs: [] };
@@ -238,16 +241,29 @@
     let wheelAngle = 0;
     let isSpinning = false;
 
-    function login() {
+    async function login() {
       const role = document.getElementById('role-select').value;
       const pin = document.getElementById('pin-input').value;
-      if (pin === PASSWORDS[role]) {
+      const errEl = document.getElementById('login-error');
+      const btn = document.getElementById('login-btn');
+      btn.textContent = 'Ověřuji...';
+
+      const { data, error } = await sb.from('lock_state').select('sub_password, dom_password').eq('id', 'main').single();
+      btn.textContent = 'Vstoupit';
+
+      const expectedSub = (data && data.sub_password) ? data.sub_password : 'sub123';
+      const expectedDom = (data && data.dom_password) ? data.dom_password : 'dom123';
+      const expected = role === 'dom' ? expectedDom : expectedSub;
+
+      if (pin === expected) {
         currentRole = role;
         localStorage.setItem('iw_role', role);
-        document.getElementById('login-error').classList.add('hidden');
+        errEl.classList.add('hidden');
+        document.getElementById('pin-input').value = '';
         initApp();
       } else {
-        document.getElementById('login-error').classList.remove('hidden');
+        errEl.textContent = error ? 'Chyba spojení s databází.' : 'Špatné heslo!';
+        errEl.classList.remove('hidden');
       }
     }
 
@@ -256,6 +272,32 @@
       currentRole = null;
       document.getElementById('app-screen').classList.add('hidden');
       document.getElementById('login-screen').classList.remove('hidden');
+    }
+
+    async function changePassword() {
+      const isDom = currentRole === 'dom';
+      let target = currentRole;
+
+      if (isDom) {
+        const choice = prompt('Které heslo chceš změnit? Napiš "moje" (pro Paní) nebo "sub" (pro Podřízeného):', 'moje');
+        if (!choice) return;
+        if (choice.toLowerCase().includes('sub')) target = 'sub';
+        else target = 'dom';
+      }
+
+      const newPass = prompt(`Zadej nové heslo pro roli ${target === 'dom' ? 'PANÍ' : 'PODŘÍZENÝ'} (min. 3 znaky):`);
+      if (!newPass || newPass.trim().length < 3) {
+        if (newPass !== null) alert('Heslo musí mít alespoň 3 znaky.');
+        return;
+      }
+
+      const field = target === 'dom' ? 'dom_password' : 'sub_password';
+      const { error } = await sb.from('lock_state').update({ [field]: newPass.trim() }).eq('id', 'main');
+      if (error) {
+        alert('Chyba při změně hesla: ' + error.message);
+      } else {
+        alert(`Heslo pro ${target === 'dom' ? 'Paní' : 'Podřízeného'} bylo úspěšně změněno!`);
+      }
     }
 
     function initApp() {
@@ -268,6 +310,8 @@
       const isDom = currentRole === 'dom';
       document.getElementById('dom-sub-hour').classList.toggle('hidden', !isDom);
       document.getElementById('dom-sub-day').classList.toggle('hidden', !isDom);
+      document.getElementById('dom-unlock-btn').classList.toggle('hidden', !isDom);
+      document.getElementById('dom-unlock-btn-2').classList.toggle('hidden', !isDom);
       document.getElementById('dom-penalty-btn').classList.toggle('hidden', !isDom);
       document.getElementById('dom-add-punishment').classList.toggle('hidden', !isDom);
 
@@ -300,7 +344,7 @@
     }
 
     // =========================================================
-    // 3. ČASOVAČ, BODY & SPUŠTĚNÍ ZÁMKU
+    // 3. ČASOVAČ, BODY, SPUŠTĚNÍ & ODEMKNUTÍ ZÁMKU
     // =========================================================
     function renderHeader() {
       if (!state.lock) return;
@@ -309,19 +353,39 @@
       const pct = Math.min(100, (state.lock.points / state.lock.target_points) * 100);
       document.getElementById('points-bar').style.width = `${pct}%`;
 
+      const isLocked = !!state.lock.lock_code_url;
+      const isDom = currentRole === 'dom';
       const statusLabel = document.getElementById('lock-status-label');
+      const statusSub = document.getElementById('lock-status-sub');
       const quickBox = document.getElementById('quick-start-lock-box');
-      if (state.lock.lock_code_url) {
+      const quickUploadLabel = document.getElementById('quick-upload-label');
+
+      if (isLocked) {
         statusLabel.textContent = '🔒 Zámek je aktivní (fotka kódu uložena)';
+        statusSub.textContent = isDom
+          ? 'Můžeš kdykoliv odemknout nebo nahrát nový kód.'
+          : 'Nový kód můžeš nahrát jen během aktivní hygieny.';
         quickBox.classList.remove('border-amber-500/40');
         quickBox.classList.add('border-emerald-500/30');
+        // Subovi skryjeme tlačítko pro nahrání nového kódu (nemůže resetovat běžící zámek)
+        quickUploadLabel.classList.toggle('hidden', !isDom);
       } else {
-        statusLabel.textContent = '⚠️ Fotka kódu ještě není nahraná';
+        statusLabel.textContent = '⚠️ Zámek je odemčený (čeká na fotku kódu)';
+        statusSub.textContent = 'Nahraj fotku kódu, který zamkne zámek (spustí odpočet na 7 dní).';
         quickBox.classList.add('border-amber-500/40');
+        quickBox.classList.remove('border-emerald-500/30');
+        quickUploadLabel.classList.remove('hidden');
       }
     }
 
     async function startNewLockWithPhoto(event) {
+      const isLocked = state.lock && !!state.lock.lock_code_url;
+      if (isLocked && currentRole !== 'dom') {
+        alert('Zámek už běží! Jako podřízený nemůžeš nahrát nový kód a resetovat čas. Použij hygienu.');
+        event.target.value = '';
+        return;
+      }
+
       const file = event.target.files[0];
       if (!file) return;
       const url = await uploadFile(file);
@@ -354,11 +418,39 @@
       loadAllData();
     }
 
+    async function unlockLockByDom() {
+      if (currentRole !== 'dom') return;
+      const ok = confirm('Opravdu chceš zámek odemknout? Časovač se nastaví na 0 a zámek se označí jako odemčený.');
+      if (!ok) return;
+
+      const { error } = await sb.from('lock_state').update({
+        lock_code_url: null,
+        end_time: new Date().toISOString(),
+        hygiene_active: false,
+        hygiene_end_time: null
+      }).eq('id', 'main');
+
+      if (error) {
+        alert('Chyba při odemykání: ' + error.message);
+        return;
+      }
+
+      await sb.from('logs').insert({
+        type: 'system',
+        title: '🔓 Zámek byl odemčen Paní!',
+        points: 0,
+        status: 'approved'
+      });
+
+      alert('Zámek je odemčený.');
+      loadAllData();
+    }
+
     function updateTimers() {
       if (!state.lock) return;
       const now = Date.now();
       const diff = new Date(state.lock.end_time).getTime() - now;
-      if (diff <= 0) {
+      if (!state.lock.lock_code_url || diff <= 0) {
         document.getElementById('countdown').textContent = '0d 00:00:00';
       } else {
         const d = Math.floor(diff / 86400000);
@@ -615,17 +707,29 @@
     // =========================================================
     function renderHygieneAndCode() {
       if (!state.lock) return;
+      const isLocked = !!state.lock.lock_code_url;
       const isHyg = state.lock.hygiene_active;
-      const unlocked = state.lock.points >= state.lock.target_points && new Date(state.lock.end_time).getTime() <= Date.now();
-      const canSeeCode = currentRole === 'dom' || isHyg || unlocked;
+      const isDom = currentRole === 'dom';
+      const unlocked = !isLocked || (state.lock.points >= state.lock.target_points && new Date(state.lock.end_time).getTime() <= Date.now());
+      const canSeeCode = isDom || isHyg || unlocked;
 
-      document.getElementById('hygiene-start-btn').classList.toggle('hidden', isHyg);
+      document.getElementById('hygiene-start-btn').classList.toggle('hidden', isHyg || !isLocked);
       document.getElementById('hygiene-upload-label').classList.toggle('hidden', !isHyg);
-      if (!isHyg) document.getElementById('hygiene-status').textContent = 'Klec je zamčená. Jednou denně můžeš spustit 60min hygienu.';
+
+      // Subovi skryjeme tlačítko "Nahrát novou fotku kódu & spustit zámek (7 dní)", pokud už zámek běží
+      document.getElementById('hygiene-tab-new-lock-label').classList.toggle('hidden', isLocked && !isDom);
+
+      if (!isLocked) {
+        document.getElementById('hygiene-status').textContent = 'Zámek není aktivní. Hygienu není potřeba spouštět.';
+      } else if (!isHyg) {
+        document.getElementById('hygiene-status').textContent = 'Klec je zamčená. Jednou denně můžeš spustit 60min hygienu.';
+      }
 
       const codeEl = document.getElementById('lock-code-container');
       if (state.lock.lock_code_url && canSeeCode) {
         codeEl.innerHTML = `<img src="${state.lock.lock_code_url}" class="mx-auto max-h-72 rounded-xl border border-zinc-700" />`;
+      } else if (!state.lock.lock_code_url) {
+        codeEl.innerHTML = `<p class="text-xs text-zinc-500">Zámek je odemčený — žádný aktivní kód není uložen.</p>`;
       } else {
         codeEl.innerHTML = `<p class="text-xs text-zinc-500">🔒 Fotka kódu je skrytá (uvidí ji Paní, nebo ty při hygieně / po splnění podmínek).</p>`;
       }
@@ -656,6 +760,7 @@
         status: late ? 'rejected' : 'approved'
       });
       if (late) alert('Nestihl jsi limit 60 minut! Běž si vytočit trest.');
+      event.target.value = '';
       loadAllData();
     }
 
