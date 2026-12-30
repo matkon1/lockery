@@ -1,0 +1,687 @@
+<!DOCTYPE html>
+<html lang="cs" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>IronWill — Disciplína & Zámek</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    body { font-family: 'Inter', sans-serif; background-color: #0a0a0c; color: #f4f4f5; }
+    .gold-grad { background: linear-gradient(135deg, #f59e0b, #d97706); }
+    .crimson-grad { background: linear-gradient(135deg, #e11d48, #9f1239); }
+    .glass { background: rgba(24, 24, 27, 0.85); border: 1px solid rgba(63, 63, 70, 0.6); }
+  </style>
+</head>
+<body class="min-h-screen pb-24">
+
+  <!-- ==================== 1. PŘIHLÁŠENÍ ==================== -->
+  <div id="login-screen" class="min-h-screen flex items-center justify-center p-4">
+    <div class="glass rounded-2xl p-6 w-full max-w-sm shadow-2xl space-y-5">
+      <div class="text-center">
+        <h1 class="text-3xl font-extrabold tracking-tight text-amber-500">IRONWILL</h1>
+        <p class="text-xs text-zinc-400 mt-1">Disciplína, zámek & kontrola</p>
+      </div>
+
+      <div class="space-y-3">
+        <div>
+          <label class="text-xs text-zinc-400 block mb-1">Role</label>
+          <select id="role-select" class="w-full bg-zinc-900 border border-zinc-700 rounded-xl px-3 py-2.5 text-sm outline-none focus:border-amber-500">
+            <option value="sub">Podřízený (Já)</option>
+            <option value="dom">Paní (Správce)</option>
+          </select>
+        </div>
+        <div>
+          <label class="text-xs text-zinc-400 block mb-1">Heslo</label>
+          <input id="pin-input" type="password" placeholder="Zadej heslo" class="w-full bg-zinc-900 border border-zinc-700 rounded-xl px-3 py-2.5 text-sm outline-none focus:border-amber-500" />
+        </div>
+        <button onclick="login()" class="w-full gold-grad text-zinc-950 font-bold py-2.5 rounded-xl text-sm hover:opacity-90 transition">
+          Vstoupit
+        </button>
+        <p id="login-error" class="text-xs text-rose-500 text-center hidden">Špatné heslo!</p>
+      </div>
+      <p class="text-[10px] text-zinc-500 text-center">
+        Výchozí heslo pro tebe: <b>sub123</b> | pro paní: <b>dom123</b><br>(změníš dole v kódu v sekci PASSWORDS)
+      </p>
+    </div>
+  </div>
+
+  <!-- ==================== 2. HLAVNÍ APLIKACE ==================== -->
+  <div id="app-screen" class="hidden max-w-2xl mx-auto p-4 space-y-5">
+
+    <!-- Horní lišta -->
+    <header class="flex items-center justify-between glass rounded-2xl px-4 py-3">
+      <div>
+        <div class="text-lg font-extrabold text-amber-500 leading-none">IRONWILL</div>
+        <div id="current-role-badge" class="text-[11px] text-zinc-400 mt-1"></div>
+      </div>
+      <button onclick="logout()" class="text-xs bg-zinc-800 hover:bg-zinc-700 px-3 py-1.5 rounded-lg text-zinc-300">
+        Odhlásit
+      </button>
+    </header>
+
+    <!-- Časovač & Body -->
+    <section class="glass rounded-2xl p-5 space-y-4">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <div class="text-xs uppercase tracking-wider text-zinc-400">Zbývající čas zámku</div>
+          <div id="countdown" class="text-3xl sm:text-4xl font-extrabold font-mono text-white mt-1">--d --:--:--</div>
+        </div>
+        <div class="sm:text-right">
+          <div class="text-xs uppercase tracking-wider text-zinc-400">Nasbírané body</div>
+          <div id="points-display" class="text-2xl font-extrabold text-amber-500 mt-1">0 / 1 000 000</div>
+        </div>
+      </div>
+
+      <!-- Progress bar -->
+      <div class="w-full bg-zinc-800 h-2.5 rounded-full overflow-hidden">
+        <div id="points-bar" class="gold-grad h-full transition-all duration-500" style="width: 0%"></div>
+      </div>
+
+      <!-- Tlačítka pro úpravu času -->
+      <div class="flex flex-wrap gap-2 pt-1">
+        <button onclick="adjustTime(60)" class="text-xs bg-zinc-800 hover:bg-zinc-700 px-3 py-1.5 rounded-lg">+1 hod</button>
+        <button onclick="adjustTime(1440)" class="text-xs bg-zinc-800 hover:bg-zinc-700 px-3 py-1.5 rounded-lg">+1 den</button>
+        <button onclick="adjustTime(7200)" class="text-xs bg-zinc-800 hover:bg-zinc-700 px-3 py-1.5 rounded-lg">+5 dní</button>
+        <button id="dom-sub-hour" onclick="adjustTime(-60)" class="hidden text-xs bg-emerald-900/60 hover:bg-emerald-800 text-emerald-200 px-3 py-1.5 rounded-lg">-1 hod (Paní)</button>
+        <button id="dom-sub-day" onclick="adjustTime(-1440)" class="hidden text-xs bg-emerald-900/60 hover:bg-emerald-800 text-emerald-200 px-3 py-1.5 rounded-lg">-1 den (Paní)</button>
+      </div>
+    </section>
+
+    <!-- Navigační taby -->
+    <nav class="grid grid-cols-4 gap-2 text-xs font-semibold">
+      <button onclick="switchTab('tasks')" id="tab-btn-tasks" class="tab-btn glass py-2.5 rounded-xl text-amber-500 border-amber-500/60">Úkoly</button>
+      <button onclick="switchTab('wheel')" id="tab-btn-wheel" class="tab-btn glass py-2.5 rounded-xl text-zinc-400">Kolo & Tresty</button>
+      <button onclick="switchTab('hygiene')" id="tab-btn-hygiene" class="tab-btn glass py-2.5 rounded-xl text-zinc-400">Hygiena & Kód</button>
+      <button onclick="switchTab('logs')" id="tab-btn-logs" class="tab-btn glass py-2.5 rounded-xl text-zinc-400">Historie <span id="pending-badge" class="hidden ml-1 bg-rose-600 text-white px-1.5 py-0.5 rounded-full text-[10px]">0</span></button>
+    </nav>
+
+    <!-- ============ TAB: ÚKOLY ============ -->
+    <section id="tab-tasks" class="space-y-4">
+      <div class="glass rounded-2xl p-4 space-y-3">
+        <div class="flex items-center justify-between">
+          <h2 class="font-bold text-amber-500">Povinné denně (00:00 – 24:00)</h2>
+          <button id="dom-penalty-btn" onclick="adjustTime(7200, 'Nesplnění denního úkolu (+5 dní)')" class="hidden text-[11px] bg-rose-900/70 hover:bg-rose-800 text-rose-100 px-2.5 py-1 rounded-lg">+5 dní (trest)</button>
+        </div>
+        <div id="daily-tasks" class="space-y-2"></div>
+      </div>
+
+      <div class="glass rounded-2xl p-4 space-y-3">
+        <h2 class="font-bold text-zinc-200">Volitelné úkoly</h2>
+        <div id="optional-tasks" class="space-y-2"></div>
+      </div>
+
+      <!-- Přidání nového úkolu -->
+      <div class="glass rounded-2xl p-4 space-y-3">
+        <h3 class="text-sm font-bold text-zinc-300">Přidat nový úkol</h3>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          <input id="new-task-title" type="text" placeholder="Název úkolu" class="bg-zinc-900 border border-zinc-700 rounded-lg px-3 py-2 text-sm" />
+          <input id="new-task-points" type="number" placeholder="Body" value="10" class="bg-zinc-900 border border-zinc-700 rounded-lg px-3 py-2 text-sm" />
+          <select id="new-task-cat" class="bg-zinc-900 border border-zinc-700 rounded-lg px-3 py-2 text-sm">
+            <option value="optional">Volitelný</option>
+            <option value="daily">Povinný denně</option>
+          </select>
+          <label class="flex items-center gap-2 text-xs text-zinc-300 px-2">
+            <input id="new-task-photo" type="checkbox" class="accent-amber-500" /> Vyžaduje fotku (f)
+          </label>
+        </div>
+        <button onclick="addTask()" class="w-full gold-grad text-zinc-950 font-bold py-2 rounded-lg text-sm">Přidat úkol</button>
+      </div>
+    </section>
+
+    <!-- ============ TAB: KOLO ŠTĚSTÍ & TRESTY ============ -->
+    <section id="tab-wheel" class="hidden space-y-4">
+      <div class="glass rounded-2xl p-5 flex flex-col items-center space-y-4">
+        <h2 class="font-bold text-rose-500 text-lg">Kolo trestů</h2>
+
+        <div class="relative w-64 h-64">
+          <div class="absolute -top-3 left-1/2 -translate-x-1/2 z-10 text-2xl text-amber-400">▼</div>
+          <canvas id="wheel-canvas" width="256" height="256" class="w-64 h-64 rounded-full border-4 border-zinc-700 shadow-2xl"></canvas>
+        </div>
+
+        <button onclick="spinWheel()" id="spin-btn" class="crimson-grad text-white font-bold px-8 py-2.5 rounded-xl text-sm hover:opacity-90 transition">
+          Zatočit kolem
+        </button>
+
+        <div id="spin-result-box" class="hidden w-full bg-zinc-900 border border-rose-500/50 rounded-xl p-4 text-center space-y-3">
+          <div class="text-xs text-zinc-400">Vytočený trest:</div>
+          <div id="spin-result-text" class="text-base font-bold text-rose-400"></div>
+          <label class="block w-full bg-zinc-800 hover:bg-zinc-700 py-2 rounded-lg text-xs cursor-pointer">
+            📷 Nahrát fotku splnění trestu
+            <input type="file" accept="image/*" class="hidden" onchange="submitPunishmentPhoto(event)" />
+          </label>
+        </div>
+      </div>
+
+      <!-- Správa trestů (pro Paní) -->
+      <div class="glass rounded-2xl p-4 space-y-3">
+        <h3 class="text-sm font-bold text-zinc-300">Seznam trestů v kole</h3>
+        <div id="punishment-list" class="space-y-2 text-sm"></div>
+        <div id="dom-add-punishment" class="hidden flex gap-2 pt-2">
+          <input id="new-punishment-title" type="text" placeholder="Nový trest..." class="flex-1 bg-zinc-900 border border-zinc-700 rounded-lg px-3 py-2 text-sm" />
+          <button onclick="addPunishment()" class="gold-grad text-zinc-950 font-bold px-4 rounded-lg text-sm">Přidat</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ TAB: HYGIENA & KÓD ============ -->
+    <section id="tab-hygiene" class="hidden space-y-4">
+      <div class="glass rounded-2xl p-5 space-y-4">
+        <h2 class="font-bold text-amber-500">Hygiena (limit 60 minut)</h2>
+        <div id="hygiene-status" class="text-sm text-zinc-300"></div>
+
+        <button id="hygiene-start-btn" onclick="startHygiene()" class="w-full gold-grad text-zinc-950 font-bold py-2.5 rounded-xl text-sm">
+          Spustit hygienu (odemknout na 1 hodinu)
+        </button>
+
+        <label id="hygiene-upload-label" class="hidden block w-full bg-emerald-800 hover:bg-emerald-700 text-center py-2.5 rounded-xl text-sm font-semibold cursor-pointer">
+          📷 Nahrát NOVOU fotku kódu a zamknout
+          <input type="file" accept="image/*" class="hidden" onchange="finishHygiene(event)" />
+        </label>
+      </div>
+
+      <div class="glass rounded-2xl p-5 space-y-4">
+        <h2 class="font-bold text-zinc-200">Fotka aktuálního kódu zámku</h2>
+        <div id="lock-code-container" class="text-center">
+          <p class="text-xs text-zinc-500">Fotka kódu zatím není nahraná (nebo je skrytá mimo hygienu).</p>
+        </div>
+        <label class="block w-full bg-zinc-800 hover:bg-zinc-700 text-center py-2 rounded-xl text-xs cursor-pointer">
+          Nahrát / změnit fotku kódu
+          <input type="file" accept="image/*" class="hidden" onchange="uploadLockCode(event)" />
+        </label>
+      </div>
+    </section>
+
+    <!-- ============ TAB: HISTORIE & SCHVALOVÁNÍ ============ -->
+    <section id="tab-logs" class="hidden space-y-3">
+      <div class="glass rounded-2xl p-4">
+        <h2 class="font-bold text-zinc-200 mb-3">Historie & schvalování fotek</h2>
+        <div id="logs-list" class="space-y-3"></div>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    // =========================================================
+    // 1. NASTAVENÍ — KLÍČE JSOU UŽ DOPLNĚNÉ
+    // =========================================================
+    const SUPABASE_URL = 'https://flkxppyakzgbklermlzt.supabase.co';
+    const SUPABASE_ANON_KEY = 'sb_publishable_Mv37PP1pbnAmExx5_GmjGA_m0mCRvIo';
+
+    // Hesla pro přihlášení (můžeš si je kdykoli změnit na vlastní)
+    const PASSWORDS = {
+      sub: 'sub123',
+      dom: 'dom123'
+    };
+
+    const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+    // =========================================================
+    // 2. STAV APLIKACE
+    // =========================================================
+    let currentRole = localStorage.getItem('iw_role') || null;
+    let state = { lock: null, tasks: [], punishments: [], logs: [] };
+    let selectedPunishment = null;
+    let wheelAngle = 0;
+    let isSpinning = false;
+
+    // Přihlášení / Odhlášení
+    function login() {
+      const role = document.getElementById('role-select').value;
+      const pin = document.getElementById('pin-input').value;
+      if (pin === PASSWORDS[role]) {
+        currentRole = role;
+        localStorage.setItem('iw_role', role);
+        document.getElementById('login-error').classList.add('hidden');
+        initApp();
+      } else {
+        document.getElementById('login-error').classList.remove('hidden');
+      }
+    }
+
+    function logout() {
+      localStorage.removeItem('iw_role');
+      currentRole = null;
+      document.getElementById('app-screen').classList.add('hidden');
+      document.getElementById('login-screen').classList.remove('hidden');
+    }
+
+    function initApp() {
+      if (!currentRole) return;
+      document.getElementById('login-screen').classList.add('hidden');
+      document.getElementById('app-screen').classList.remove('hidden');
+      document.getElementById('current-role-badge').textContent =
+        currentRole === 'dom' ? 'Přihlášeno jako: PANÍ (Správce)' : 'Přihlášeno jako: PODŘÍZENÝ';
+
+      // Prvky pouze pro Paní
+      const isDom = currentRole === 'dom';
+      document.getElementById('dom-sub-hour').classList.toggle('hidden', !isDom);
+      document.getElementById('dom-sub-day').classList.toggle('hidden', !isDom);
+      document.getElementById('dom-penalty-btn').classList.toggle('hidden', !isDom);
+      document.getElementById('dom-add-punishment').classList.toggle('hidden', !isDom);
+
+      loadAllData();
+      setInterval(updateTimers, 1000);
+      setInterval(loadAllData, 8000); // Automatická synchronizace každých 8s
+    }
+
+    async function loadAllData() {
+      const [lockRes, tasksRes, punRes, logsRes] = await Promise.all([
+        sb.from('lock_state').select('*').eq('id', 'main').single(),
+        sb.from('tasks').select('*').order('created_at', { ascending: true }),
+        sb.from('punishments').select('*').order('created_at', { ascending: true }),
+        sb.from('logs').select('*').order('created_at', { ascending: false }).limit(50)
+      ]);
+      if (lockRes.data) state.lock = lockRes.data;
+      if (tasksRes.data) state.tasks = tasksRes.data;
+      if (punRes.data) state.punishments = punRes.data;
+      if (logsRes.data) state.logs = logsRes.data;
+      renderAll();
+    }
+
+    function renderAll() {
+      renderHeader();
+      renderTasks();
+      renderPunishments();
+      drawWheel();
+      renderHygieneAndCode();
+      renderLogs();
+    }
+
+    // =========================================================
+    // 3. ČASOVAČ & BODY
+    // =========================================================
+    function renderHeader() {
+      if (!state.lock) return;
+      document.getElementById('points-display').textContent =
+        `${state.lock.points.toLocaleString('cs-CZ')} / ${state.lock.target_points.toLocaleString('cs-CZ')}`;
+      const pct = Math.min(100, (state.lock.points / state.lock.target_points) * 100);
+      document.getElementById('points-bar').style.width = `${pct}%`;
+    }
+
+    function updateTimers() {
+      if (!state.lock) return;
+      const now = Date.now();
+      const diff = new Date(state.lock.end_time).getTime() - now;
+      if (diff <= 0) {
+        document.getElementById('countdown').textContent = '0d 00:00:00';
+      } else {
+        const d = Math.floor(diff / 86400000);
+        const h = Math.floor((diff % 86400000) / 3600000);
+        const m = Math.floor((diff % 3600000) / 60000);
+        const s = Math.floor((diff % 60000) / 1000);
+        document.getElementById('countdown').textContent =
+          `${d}d ${String(h).padStart(2,'0')}:${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}`;
+      }
+
+      if (state.lock.hygiene_active && state.lock.hygiene_end_time) {
+        const hDiff = new Date(state.lock.hygiene_end_time).getTime() - now;
+        const statusEl = document.getElementById('hygiene-status');
+        if (hDiff <= 0) {
+          statusEl.innerHTML = `<span class="text-rose-400 font-bold">⚠️ Limit 60 minut vypršel! Musíš vytočit trest a okamžitě nahrát novou fotku kódu!</span>`;
+        } else {
+          const hm = Math.floor(hDiff / 60000);
+          const hs = Math.floor((hDiff % 60000) / 1000);
+          statusEl.innerHTML = `<span class="text-amber-400 font-bold">Hygiena běží — zbývá ${hm}m ${String(hs).padStart(2,'0')}s</span>`;
+        }
+      }
+    }
+
+    async function adjustTime(minutes, reason = null) {
+      if (!state.lock) return;
+      const currentEnd = new Date(state.lock.end_time).getTime();
+      const base = Math.max(currentEnd, Date.now());
+      const newEnd = new Date(base + minutes * 60000).toISOString();
+      await sb.from('lock_state').update({ end_time: newEnd }).eq('id', 'main');
+      await sb.from('logs').insert({
+        type: 'system',
+        title: reason || `${minutes > 0 ? '+' : ''}${minutes} min (${currentRole === 'dom' ? 'Paní' : 'Já'})`,
+        points: 0,
+        status: 'approved'
+      });
+      loadAllData();
+    }
+
+    // =========================================================
+    // 4. NAHRÁVÁNÍ FOTEK DO SUPABASE STORAGE
+    // =========================================================
+    async function uploadFile(file) {
+      const ext = file.name.split('.').pop();
+      const fileName = `${Date.now()}_${Math.random().toString(36).slice(2)}.${ext}`;
+      const { error } = await sb.storage.from('evidence').upload(fileName, file);
+      if (error) { alert('Chyba při nahrávání fotky: ' + error.message); return null; }
+      const { data } = sb.storage.from('evidence').getPublicUrl(fileName);
+      return data.publicUrl;
+    }
+
+    // =========================================================
+    // 5. ÚKOLY (HABIT TRACKER)
+    // =========================================================
+    function renderTasks() {
+      const dailyEl = document.getElementById('daily-tasks');
+      const optEl = document.getElementById('optional-tasks');
+      dailyEl.innerHTML = '';
+      optEl.innerHTML = '';
+
+      state.tasks.forEach(t => {
+        const div = document.createElement('div');
+        div.className = 'bg-zinc-900/90 border border-zinc-800 rounded-xl p-3 flex flex-wrap items-center justify-between gap-2';
+
+        const pendingBadge = t.pending_points
+          ? `<span class="text-[10px] bg-amber-500/20 text-amber-400 px-2 py-0.5 rounded-full">Návrh: ${t.pending_points} b</span>`
+          : '';
+
+        const domApproveBtn = (currentRole === 'dom' && t.pending_points)
+          ? `<button onclick="approvePointsChange('${t.id}', ${t.pending_points})" class="text-[10px] bg-emerald-700 px-2 py-1 rounded text-white">Schválit ${t.pending_points}b</button>`
+          : '';
+
+        const actionBtn = t.requires_photo
+          ? `<label class="text-xs bg-amber-500/20 hover:bg-amber-500/30 text-amber-400 px-3 py-1.5 rounded-lg cursor-pointer font-semibold">
+               📷 Fotka
+               <input type="file" accept="image/*" class="hidden" onchange="completeTaskWithPhoto(event, '${t.id}')" />
+             </label>`
+          : `<button onclick="completeTask('${t.id}')" class="text-xs bg-emerald-700 hover:bg-emerald-600 text-white px-3 py-1.5 rounded-lg font-semibold">✓ Splnit</button>`;
+
+        div.innerHTML = `
+          <div>
+            <div class="text-sm font-semibold text-zinc-100">${t.title} ${t.requires_photo ? '<span class="text-xs text-amber-500">[f]</span>' : ''}</div>
+            <div class="text-xs text-zinc-400 flex items-center gap-2 mt-0.5">
+              <span>${t.points} b</span>
+              ${pendingBadge}
+              ${domApproveBtn}
+              <button onclick="proposePoints('${t.id}', ${t.points})" class="text-[10px] text-zinc-500 hover:text-zinc-300 underline">upravit b</button>
+            </div>
+          </div>
+          <div class="flex items-center gap-2">${actionBtn}</div>
+        `;
+
+        if (t.category === 'daily') dailyEl.appendChild(div);
+        else optEl.appendChild(div);
+      });
+    }
+
+    async function completeTask(taskId) {
+      const t = state.tasks.find(x => x.id === taskId);
+      if (!t) return;
+      await sb.from('logs').insert({ type: 'task', title: t.title, points: t.points, status: 'approved' });
+      await sb.from('lock_state').update({ points: state.lock.points + t.points }).eq('id', 'main');
+      loadAllData();
+    }
+
+    async function completeTaskWithPhoto(event, taskId) {
+      const file = event.target.files[0];
+      if (!file) return;
+      const t = state.tasks.find(x => x.id === taskId);
+      const url = await uploadFile(file);
+      if (!url) return;
+      await sb.from('logs').insert({ type: 'task', title: t.title, points: t.points, photo_url: url, status: 'pending' });
+      alert('Fotka odeslána Paní ke schválení!');
+      loadAllData();
+    }
+
+    async function addTask() {
+      const title = document.getElementById('new-task-title').value.trim();
+      const points = parseInt(document.getElementById('new-task-points').value) || 0;
+      const category = document.getElementById('new-task-cat').value;
+      const requires_photo = document.getElementById('new-task-photo').checked;
+      if (!title) return;
+      await sb.from('tasks').insert({ title, points, category, requires_photo });
+      document.getElementById('new-task-title').value = '';
+      loadAllData();
+    }
+
+    async function proposePoints(taskId, oldPoints) {
+      const val = prompt('Nové bodové ohodnocení:', oldPoints);
+      const num = parseInt(val);
+      if (!num || num <= 0) return;
+      if (currentRole === 'dom') {
+        await sb.from('tasks').update({ points: num, pending_points: null }).eq('id', taskId);
+      } else {
+        await sb.from('tasks').update({ pending_points: num }).eq('id', taskId);
+        alert('Návrh odeslán Paní ke schválení.');
+      }
+      loadAllData();
+    }
+
+    async function approvePointsChange(taskId, newPoints) {
+      await sb.from('tasks').update({ points: newPoints, pending_points: null }).eq('id', taskId);
+      loadAllData();
+    }
+
+    // =========================================================
+    // 6. KOLO ŠTĚSTÍ & TRESTY
+    // =========================================================
+    function renderPunishments() {
+      const listEl = document.getElementById('punishment-list');
+      listEl.innerHTML = '';
+      state.punishments.forEach(p => {
+        const div = document.createElement('div');
+        div.className = 'flex items-center justify-between bg-zinc-900 px-3 py-2 rounded-lg border border-zinc-800';
+        div.innerHTML = `
+          <span>${p.title}</span>
+          ${currentRole === 'dom' ? `<button onclick="deletePunishment('${p.id}')" class="text-xs text-rose-500 hover:text-rose-400">Smazat</button>` : ''}
+        `;
+        listEl.appendChild(div);
+      });
+    }
+
+    async function addPunishment() {
+      const title = document.getElementById('new-punishment-title').value.trim();
+      if (!title) return;
+      await sb.from('punishments').insert({ title });
+      document.getElementById('new-punishment-title').value = '';
+      loadAllData();
+    }
+
+    async function deletePunishment(id) {
+      await sb.from('punishments').delete().eq('id', id);
+      loadAllData();
+    }
+
+    function drawWheel() {
+      const canvas = document.getElementById('wheel-canvas');
+      const ctx = canvas.getContext('2d');
+      const items = state.punishments;
+      ctx.clearRect(0, 0, 256, 256);
+      if (!items.length) return;
+      const arc = (2 * Math.PI) / items.length;
+      const colors = ['#9f1239', '#27272a', '#b45309', '#18181b'];
+
+      items.forEach((item, i) => {
+        const angle = wheelAngle + i * arc;
+        ctx.beginPath();
+        ctx.fillStyle = colors[i % colors.length];
+        ctx.moveTo(128, 128);
+        ctx.arc(128, 128, 124, angle, angle + arc);
+        ctx.fill();
+        ctx.strokeStyle = '#09090b';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        ctx.save();
+        ctx.translate(128, 128);
+        ctx.rotate(angle + arc / 2);
+        ctx.fillStyle = '#fff';
+        ctx.font = 'bold 10px Inter';
+        ctx.textAlign = 'right';
+        ctx.fillText(item.title.slice(0, 18), 110, 4);
+        ctx.restore();
+      });
+    }
+
+    function spinWheel() {
+      if (isSpinning || !state.punishments.length) return;
+      isSpinning = true;
+      const extra = (5 + Math.random() * 5) * 2 * Math.PI;
+      const start = wheelAngle;
+      const duration = 3000;
+      const startTime = performance.now();
+
+      function animate(now) {
+        const t = Math.min(1, (now - startTime) / duration);
+        const ease = 1 - Math.pow(1 - t, 3);
+        wheelAngle = start + extra * ease;
+        drawWheel();
+        if (t < 1) {
+          requestAnimationFrame(animate);
+        } else {
+          isSpinning = false;
+          const items = state.punishments;
+          const arc = (2 * Math.PI) / items.length;
+          const normalized = (1.5 * Math.PI - (wheelAngle % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI);
+          const idx = Math.floor(normalized / arc) % items.length;
+          selectedPunishment = items[idx];
+          document.getElementById('spin-result-text').textContent = selectedPunishment.title;
+          document.getElementById('spin-result-box').classList.remove('hidden');
+        }
+      }
+      requestAnimationFrame(animate);
+    }
+
+    async function submitPunishmentPhoto(event) {
+      const file = event.target.files[0];
+      if (!file || !selectedPunishment) return;
+      const url = await uploadFile(file);
+      if (!url) return;
+      await sb.from('logs').insert({
+        type: 'punishment',
+        title: `Trest: ${selectedPunishment.title}`,
+        points: 0,
+        photo_url: url,
+        status: 'pending'
+      });
+      document.getElementById('spin-result-box').classList.add('hidden');
+      alert('Fotka splnění trestu byla odeslána Paní ke schválení!');
+      loadAllData();
+    }
+
+    // =========================================================
+    // 7. HYGIENA & KÓD ZÁMKU
+    // =========================================================
+    function renderHygieneAndCode() {
+      if (!state.lock) return;
+      const isHyg = state.lock.hygiene_active;
+      const unlocked = state.lock.points >= state.lock.target_points && new Date(state.lock.end_time).getTime() <= Date.now();
+      const canSeeCode = currentRole === 'dom' || isHyg || unlocked;
+
+      document.getElementById('hygiene-start-btn').classList.toggle('hidden', isHyg);
+      document.getElementById('hygiene-upload-label').classList.toggle('hidden', !isHyg);
+      if (!isHyg) document.getElementById('hygiene-status').textContent = 'Klec je zamčená. Jednou denně můžeš spustit 60min hygienu.';
+
+      const codeEl = document.getElementById('lock-code-container');
+      if (state.lock.lock_code_url && canSeeCode) {
+        codeEl.innerHTML = `<img src="${state.lock.lock_code_url}" class="mx-auto max-h-72 rounded-xl border border-zinc-700" />`;
+      } else {
+        codeEl.innerHTML = `<p class="text-xs text-zinc-500">🔒 Fotka kódu je skrytá (uvidí ji Paní, nebo ty při hygieně / po splnění podmínek).</p>`;
+      }
+    }
+
+    async function startHygiene() {
+      const end = new Date(Date.now() + 60 * 60000).toISOString();
+      await sb.from('lock_state').update({ hygiene_active: true, hygiene_end_time: end }).eq('id', 'main');
+      await sb.from('logs').insert({ type: 'hygiene', title: 'Zahájena hygiena (60 min)', status: 'approved' });
+      loadAllData();
+    }
+
+    async function finishHygiene(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+      const url = await uploadFile(file);
+      if (!url) return;
+      const late = new Date(state.lock.hygiene_end_time).getTime() < Date.now();
+      await sb.from('lock_state').update({
+        hygiene_active: false,
+        hygiene_end_time: null,
+        lock_code_url: url
+      }).eq('id', 'main');
+      await sb.from('logs').insert({
+        type: 'hygiene',
+        title: late ? 'Hygiena ukončena PO LIMITU (vytoč trest!)' : 'Hygiena ukončena včas',
+        photo_url: url,
+        status: late ? 'rejected' : 'approved'
+      });
+      if (late) alert('Nestihl jsi limit 60 minut! Běž si vytočit trest.');
+      loadAllData();
+    }
+
+    async function uploadLockCode(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+      const url = await uploadFile(file);
+      if (!url) return;
+      await sb.from('lock_state').update({ lock_code_url: url }).eq('id', 'main');
+      alert('Fotka kódu uložena.');
+      loadAllData();
+    }
+
+    // =========================================================
+    // 8. HISTORIE & SCHVALOVÁNÍ
+    // =========================================================
+    function renderLogs() {
+      const listEl = document.getElementById('logs-list');
+      listEl.innerHTML = '';
+      const pendingCount = state.logs.filter(l => l.status === 'pending').length;
+      const badge = document.getElementById('pending-badge');
+      badge.textContent = pendingCount;
+      badge.classList.toggle('hidden', pendingCount === 0);
+
+      state.logs.forEach(l => {
+        const statusColors = {
+          approved: 'text-emerald-400',
+          rejected: 'text-rose-400',
+          pending: 'text-amber-400'
+        };
+        const statusText = { approved: 'Schváleno', rejected: 'Zamítnuto', pending: 'Čeká na schválení' };
+
+        const div = document.createElement('div');
+        div.className = 'bg-zinc-900 border border-zinc-800 rounded-xl p-3 space-y-2';
+        div.innerHTML = `
+          <div class="flex items-start justify-between gap-2">
+            <div>
+              <div class="text-sm font-semibold">${l.title} ${l.points ? `<span class="text-amber-500 text-xs">(+${l.points} b)</span>` : ''}</div>
+              <div class="text-[11px] text-zinc-500">${new Date(l.created_at).toLocaleString('cs-CZ')}</div>
+            </div>
+            <span class="text-xs font-semibold ${statusColors[l.status]}">${statusText[l.status]}</span>
+          </div>
+          ${l.photo_url ? `<a href="${l.photo_url}" target="_blank"><img src="${l.photo_url}" class="max-h-56 rounded-lg border border-zinc-700" /></a>` : ''}
+          ${currentRole === 'dom' && l.status === 'pending' ? `
+            <div class="flex gap-2 pt-1">
+              <button onclick="reviewLog('${l.id}', 'approved', '${l.type}', ${l.points})" class="flex-1 bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-bold py-1.5 rounded-lg">✓ Potvrdit</button>
+              <button onclick="reviewLog('${l.id}', 'rejected', '${l.type}', ${l.points})" class="flex-1 bg-rose-700 hover:bg-rose-600 text-white text-xs font-bold py-1.5 rounded-lg">✕ Zamítnout (+5 dní / trest)</button>
+            </div>
+          ` : ''}
+        `;
+        listEl.appendChild(div);
+      });
+    }
+
+    async function reviewLog(id, decision, type, points) {
+      await sb.from('logs').update({ status: decision }).eq('id', id);
+      if (decision === 'approved' && points > 0) {
+        await sb.from('lock_state').update({ points: state.lock.points + points }).eq('id', 'main');
+      } else if (decision === 'rejected' && type === 'punishment') {
+        await adjustTime(7200, 'Zamítnutí fotky trestu (+5 dní)');
+      }
+      loadAllData();
+    }
+
+    // =========================================================
+    // 9. PŘEPÍNÁNÍ TABŮ
+    // =========================================================
+    function switchTab(name) {
+      ['tasks', 'wheel', 'hygiene', 'logs'].forEach(t => {
+        document.getElementById(`tab-${t}`).classList.toggle('hidden', t !== name);
+        const btn = document.getElementById(`tab-btn-${t}`);
+        btn.classList.toggle('text-amber-500', t === name);
+        btn.classList.toggle('border-amber-500/60', t === name);
+        btn.classList.toggle('text-zinc-400', t !== name);
+      });
+      if (name === 'wheel') drawWheel();
+    }
+
+    // Auto-start při obnovení stránky
+    if (currentRole) initApp();
+  </script>
+</body>
+</html>
